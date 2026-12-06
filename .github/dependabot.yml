@@ -11,8 +11,6 @@ updates:
       interval: monthly
       time: "04:00"
     open-pull-requests-limit: 10
-    labels:
-      - dependencies
 
   - package-ecosystem: github-actions
     directory: "/.github/workflows"
@@ -20,5 +18,3 @@ updates:
       interval: weekly
       time: "04:00"
     open-pull-requests-limit: 5
-    labels:
-      - dependencies
