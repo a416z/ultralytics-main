@@ -1,0 +1,2 @@
+# Ultralytics and CLIP still call torch.jit.trace/load, removed in PyTorch 2.16.
+torch<2.16
