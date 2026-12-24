@@ -14,8 +14,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "0 8 * * *" # runs at 08:00 UTC every day
   workflow_dispatch:
     inputs:
       benchmarks:
@@ -68,6 +66,7 @@ jobs:
       id-token: write
     runs-on: ${{ matrix.os }}
     env:
+      UV_CONSTRAINT: ${{ github.workspace }}/.github/ci-constraints.txt
       # Keep benchmark jobs hermetic so missing export deps fail during setup instead of mutating mid-run.
       YOLO_AUTOINSTALL: "false"
     strategy:
@@ -90,11 +89,10 @@ jobs:
           timeout_minutes: 20
           run: |
             # Pin PNNX until 20260704 NCNN inference segfault is fixed: https://github.com/pnnx/pnnx/issues/293
-            uv pip install -e ".[export,export-executorch]" \
+            # Resolve Core AI and LiteRT together so a second install cannot downgrade ml-dtypes under JAX.
+            uv pip install -e ".[export,export-executorch,export-coreai]" \
               ncnn pnnx==20260526 "coverage[toml]" \
               --torch-backend cpu
-            # Core AI benchmark rows: export on macOS and x86_64 Linux, inference on macOS (a no-op on Linux arm64)
-            uv pip install -e ".[export-coreai]" --torch-backend cpu
       - name: Check environment
         run: |
           yolo checks
@@ -147,6 +145,8 @@ jobs:
 
   Tests:
     needs: Assets
+    env:
+      UV_CONSTRAINT: ${{ github.workspace }}/.github/ci-constraints.txt
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     permissions:
       contents: read
@@ -212,6 +212,8 @@ jobs:
   # Shared runner CI keeps current stacks on the main path; legacy torch shards are isolated only where needed.
   SlowTests:
     needs: Assets
+    env:
+      UV_CONSTRAINT: ${{ github.workspace }}/.github/ci-constraints.txt
     if: (github.event_name == 'workflow_dispatch' && github.event.inputs.tests == 'true') || github.event_name == 'schedule'
     timeout-minutes: 360
     runs-on: ${{ matrix.os }}
@@ -362,6 +364,8 @@ jobs:
   # Export recipes that need their own environments are validated here so the shared CI jobs stay lean.
   IsolatedExports:
     needs: Assets
+    env:
+      UV_CONSTRAINT: ${{ github.workspace }}/.github/ci-constraints.txt
     if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tests == 'true') || github.event_name == 'schedule'
     timeout-minutes: 360
     # MNN wheels require glibc <2.41 to load their native extension.
@@ -384,7 +388,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/uv
-          key: isolated-exports-uv-${{ hashFiles('ultralytics/engine/exporter.py', 'pyproject.toml') }}
+          key: isolated-exports-uv-${{ hashFiles('ultralytics/engine/exporter.py', 'pyproject.toml', '.github/ci-constraints.txt') }}
           restore-keys: |
             isolated-exports-uv-
       - name: Install base package
